@@ -11,10 +11,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
+            - name: Download source
+        run: |
+          curl -fL https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main -o source.zip
+          unzip -q source.zip
+          cp -a ultra-racing-india-main/. .
 
       - name: Setup Node
         uses: actions/setup-node@v4
