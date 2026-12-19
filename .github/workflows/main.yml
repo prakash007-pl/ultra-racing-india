@@ -1,3 +1,4 @@
+
 name: Build Ultra Racing India APK
 
 on:
@@ -11,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-            - name: Download source
+      - name: Download source
         run: |
           curl -fL https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main -o source.zip
           unzip -q source.zip
@@ -52,3 +53,4 @@ jobs:
         with:
           name: Ultra-Racing-India-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
