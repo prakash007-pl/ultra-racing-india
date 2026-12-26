@@ -56,51 +56,107 @@ jobs:
             'ca-app-pub-3940256099942544/6300978111';
 
           let initialized = false;
+          let debugBox;
+
+          function debug(message) {
+            console.log('[URI DEBUG]', message);
+
+            if (!debugBox) return;
+
+            const line = document.createElement('div');
+            line.textContent = String(message);
+            line.style.marginTop = '5px';
+            debugBox.appendChild(line);
+          }
+
+          function createDebugBox() {
+            if (debugBox) return;
+
+            debugBox = document.createElement('div');
+
+            debugBox.style.cssText = `
+              position: fixed;
+              top: 8px;
+              left: 8px;
+              right: 8px;
+              z-index: 2147483647;
+              background: #111;
+              color: #00ff66;
+              border: 2px solid #00ff66;
+              border-radius: 8px;
+              padding: 10px;
+              font-size: 12px;
+              font-family: monospace;
+              max-height: 38vh;
+              overflow-y: auto;
+              pointer-events: none;
+              word-break: break-word;
+            `;
+
+            debugBox.textContent = 'ULTRA RACING - ADMOB DEBUG';
+            document.body.appendChild(debugBox);
+          }
 
           async function startAdMob() {
-            if (Capacitor.getPlatform() !== 'android') {
-              console.log('Not Android');
-              return;
-            }
-
             try {
-              console.log('AdMob starting');
+              createDebugBox();
+              debug('STARTING ADMOB');
+
+              if (Capacitor.getPlatform() !== 'android') {
+                debug('ERROR: NOT ANDROID');
+                return;
+              }
+
+              debug('ANDROID DETECTED');
+              debug('REQUESTING CONSENT');
 
               let consent = await AdMob.requestConsentInfo();
 
-              console.log('Consent:', consent);
+              debug('CONSENT STATUS: ' + consent.status);
+              debug('CAN REQUEST ADS: ' + consent.canRequestAds);
 
               if (
                 consent.isConsentFormAvailable &&
                 consent.status === AdmobConsentStatus.REQUIRED
               ) {
+                debug('SHOWING CONSENT FORM');
                 consent = await AdMob.showConsentForm();
+                debug('CONSENT FORM FINISHED');
               }
 
               if (!consent.canRequestAds) {
-                console.log('Ads not allowed by consent');
+                debug('STOP: CONSENT DOES NOT ALLOW ADS');
                 return;
               }
+
+              debug('INITIALIZING ADMOB');
 
               await AdMob.initialize();
               initialized = true;
 
-              console.log('AdMob initialized');
+              debug('ADMOB INITIALIZED');
 
               await AdMob.addListener(
                 BannerAdPluginEvents.Loaded,
-                () => console.log('BANNER LOADED')
+                () => debug('SUCCESS: BANNER LOADED')
               );
 
               await AdMob.addListener(
                 BannerAdPluginEvents.FailedToLoad,
-                error => console.error('BANNER FAILED:', error)
+                error => debug(
+                  'BANNER FAILED: ' + JSON.stringify(error)
+                )
               );
 
               await AdMob.addListener(
                 BannerAdPluginEvents.SizeChanged,
-                size => console.log('BANNER SIZE:', size)
+                size => debug(
+                  'BANNER SIZE: ' +
+                  size.width + ' x ' + size.height
+                )
               );
+
+              debug('REQUESTING TEST BANNER');
 
               await AdMob.showBanner({
                 adId: BANNER_TEST,
@@ -110,22 +166,27 @@ jobs:
                 isTesting: true
               });
 
-              console.log('Banner request sent');
+              debug('BANNER REQUEST SENT');
+
+              setTimeout(() => {
+                debug('15 SEC CHECK: CHECK BANNER EVENTS ABOVE');
+              }, 15000);
 
             } catch (error) {
-              console.error('ADMOB ERROR:', error);
+              debug(
+                'ADMOB ERROR: ' +
+                (error?.message || JSON.stringify(error))
+              );
             }
           }
 
           window.URIAds = {
-            startAdMob: () => startAdMob(),
+            startAdMob,
             isInitialized: () => initialized
           };
 
           window.addEventListener('load', () => {
-            setTimeout(() => {
-              startAdMob();
-            }, 2500);
+            setTimeout(startAdMob, 2500);
           }, { once: true });
           EOF
 
@@ -193,6 +254,7 @@ jobs:
 
           if strings.exists():
               content = strings.read_text()
+
               if 'name="admob_app_id"' not in content:
                   content = content.replace(
                       '</resources>',
@@ -219,8 +281,4 @@ jobs:
         with:
           name: Ultra-Racing-India-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          
-          
-          
-          
           
