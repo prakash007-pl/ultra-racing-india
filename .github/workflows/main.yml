@@ -48,100 +48,27 @@ jobs:
             AdMob,
             AdmobConsentStatus,
             BannerAdSize,
-            BannerAdPosition
+            BannerAdPosition,
+            BannerAdPluginEvents
           } from '@capacitor-community/admob';
 
           const BANNER_TEST =
             'ca-app-pub-3940256099942544/6300978111';
 
-          const INTERSTITIAL_TEST =
-            'ca-app-pub-3940256099942544/1033173712';
-
-          const REWARDED_INTERSTITIAL_TEST =
-            'ca-app-pub-3940256099942544/5354046379';
-
           let initialized = false;
-          let interstitialReady = false;
-          let rewardedReady = false;
-
-          async function loadInterstitial() {
-            try {
-              await AdMob.prepareInterstitial({
-                adId: INTERSTITIAL_TEST
-              });
-              interstitialReady = true;
-            } catch (e) {
-              console.error('Interstitial load error:', e);
-            }
-          }
-
-          async function loadRewardedInterstitial() {
-            try {
-              await AdMob.prepareRewardInterstitialAd({
-                adId: REWARDED_INTERSTITIAL_TEST
-              });
-              rewardedReady = true;
-            } catch (e) {
-              console.error('Rewarded load error:', e);
-            }
-          }
-
-          async function showInterstitial() {
-            if (!initialized) return false;
-
-            try {
-              if (!interstitialReady) {
-                await loadInterstitial();
-              }
-
-              if (!interstitialReady) return false;
-
-              interstitialReady = false;
-              await AdMob.showInterstitial();
-              await loadInterstitial();
-
-              return true;
-            } catch (e) {
-              console.error('Interstitial show error:', e);
-              return false;
-            }
-          }
-
-          async function showRewardedInterstitial() {
-            if (!initialized) return null;
-
-            try {
-              if (!rewardedReady) {
-                await loadRewardedInterstitial();
-              }
-
-              if (!rewardedReady) return null;
-
-              rewardedReady = false;
-
-              const reward =
-                await AdMob.showRewardInterstitialAd();
-
-              await loadRewardedInterstitial();
-
-              return reward;
-            } catch (e) {
-              console.error('Rewarded show error:', e);
-              return null;
-            }
-          }
-
-          window.URIAds = {
-            showInterstitial,
-            showRewardedInterstitial
-          };
 
           async function startAdMob() {
-            if (Capacitor.getPlatform() === 'web') return;
+            if (Capacitor.getPlatform() !== 'android') {
+              console.log('Not Android');
+              return;
+            }
 
             try {
-              let consent =
-                await AdMob.requestConsentInfo();
+              console.log('AdMob starting');
+
+              let consent = await AdMob.requestConsentInfo();
+
+              console.log('Consent:', consent);
 
               if (
                 consent.isConsentFormAvailable &&
@@ -151,34 +78,54 @@ jobs:
               }
 
               if (!consent.canRequestAds) {
-                console.log('AdMob consent pending');
+                console.log('Ads not allowed by consent');
                 return;
               }
 
               await AdMob.initialize();
               initialized = true;
 
+              console.log('AdMob initialized');
+
+              await AdMob.addListener(
+                BannerAdPluginEvents.Loaded,
+                () => console.log('BANNER LOADED')
+              );
+
+              await AdMob.addListener(
+                BannerAdPluginEvents.FailedToLoad,
+                error => console.error('BANNER FAILED:', error)
+              );
+
+              await AdMob.addListener(
+                BannerAdPluginEvents.SizeChanged,
+                size => console.log('BANNER SIZE:', size)
+              );
+
               await AdMob.showBanner({
                 adId: BANNER_TEST,
                 adSize: BannerAdSize.ADAPTIVE_BANNER,
                 position: BannerAdPosition.BOTTOM_CENTER,
-                margin: 0
+                margin: 0,
+                isTesting: true
               });
 
-              await Promise.all([
-                loadInterstitial(),
-                loadRewardedInterstitial()
-              ]);
+              console.log('Banner request sent');
 
-              console.log('AdMob ready');
-
-            } catch (e) {
-              console.error('AdMob startup error:', e);
+            } catch (error) {
+              console.error('ADMOB ERROR:', error);
             }
           }
 
+          window.URIAds = {
+            startAdMob: () => startAdMob(),
+            isInitialized: () => initialized
+          };
+
           window.addEventListener('load', () => {
-            setTimeout(startAdMob, 1000);
+            setTimeout(() => {
+              startAdMob();
+            }, 2500);
           }, { once: true });
           EOF
 
@@ -246,7 +193,6 @@ jobs:
 
           if strings.exists():
               content = strings.read_text()
-
               if 'name="admob_app_id"' not in content:
                   content = content.replace(
                       '</resources>',
@@ -273,6 +219,8 @@ jobs:
         with:
           name: Ultra-Racing-India-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
+          
           
           
           
