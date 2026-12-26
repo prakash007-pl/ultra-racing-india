@@ -51,13 +51,97 @@ jobs:
             BannerAdPosition
           } from '@capacitor-community/admob';
 
+          const BANNER_TEST =
+            'ca-app-pub-3940256099942544/6300978111';
+
+          const INTERSTITIAL_TEST =
+            'ca-app-pub-3940256099942544/1033173712';
+
+          const REWARDED_INTERSTITIAL_TEST =
+            'ca-app-pub-3940256099942544/5354046379';
+
+          let initialized = false;
+          let interstitialReady = false;
+          let rewardedReady = false;
+
+          async function loadInterstitial() {
+            try {
+              await AdMob.prepareInterstitial({
+                adId: INTERSTITIAL_TEST
+              });
+              interstitialReady = true;
+            } catch (e) {
+              console.error('Interstitial load error:', e);
+            }
+          }
+
+          async function loadRewardedInterstitial() {
+            try {
+              await AdMob.prepareRewardInterstitialAd({
+                adId: REWARDED_INTERSTITIAL_TEST
+              });
+              rewardedReady = true;
+            } catch (e) {
+              console.error('Rewarded load error:', e);
+            }
+          }
+
+          async function showInterstitial() {
+            if (!initialized) return false;
+
+            try {
+              if (!interstitialReady) {
+                await loadInterstitial();
+              }
+
+              if (!interstitialReady) return false;
+
+              interstitialReady = false;
+              await AdMob.showInterstitial();
+              await loadInterstitial();
+
+              return true;
+            } catch (e) {
+              console.error('Interstitial show error:', e);
+              return false;
+            }
+          }
+
+          async function showRewardedInterstitial() {
+            if (!initialized) return null;
+
+            try {
+              if (!rewardedReady) {
+                await loadRewardedInterstitial();
+              }
+
+              if (!rewardedReady) return null;
+
+              rewardedReady = false;
+
+              const reward =
+                await AdMob.showRewardInterstitialAd();
+
+              await loadRewardedInterstitial();
+
+              return reward;
+            } catch (e) {
+              console.error('Rewarded show error:', e);
+              return null;
+            }
+          }
+
+          window.URIAds = {
+            showInterstitial,
+            showRewardedInterstitial
+          };
+
           async function startAdMob() {
             if (Capacitor.getPlatform() === 'web') return;
 
             try {
-              await AdMob.initialize();
-
-              let consent = await AdMob.requestConsentInfo();
+              let consent =
+                await AdMob.requestConsentInfo();
 
               if (
                 consent.isConsentFormAvailable &&
@@ -66,38 +150,66 @@ jobs:
                 consent = await AdMob.showConsentForm();
               }
 
-              if (!consent.canRequestAds) return;
+              if (!consent.canRequestAds) {
+                console.log('AdMob consent pending');
+                return;
+              }
+
+              await AdMob.initialize();
+              initialized = true;
 
               await AdMob.showBanner({
-                adId: 'ca-app-pub-3940256099942544/9214589741',
-                adSize: BannerAdSize.BANNER,
+                adId: BANNER_TEST,
+                adSize: BannerAdSize.ADAPTIVE_BANNER,
                 position: BannerAdPosition.BOTTOM_CENTER,
                 margin: 0
               });
 
-            } catch (error) {
-              console.error('AdMob error:', error);
+              await Promise.all([
+                loadInterstitial(),
+                loadRewardedInterstitial()
+              ]);
+
+              console.log('AdMob ready');
+
+            } catch (e) {
+              console.error('AdMob startup error:', e);
             }
           }
 
-          window.addEventListener('load', startAdMob);
+          window.addEventListener('load', () => {
+            setTimeout(startAdMob, 1000);
+          }, { once: true });
           EOF
 
           npx esbuild admob-entry.js --bundle --platform=browser --format=iife --outfile=www/admob.js
 
           python3 - <<'PY'
-          import re
           from pathlib import Path
+          import re
 
           p = Path("www/index.html")
           html = p.read_text(encoding="utf-8")
 
-          if 'src="admob.js"' not in html:
-              script = '<script src="admob.js"></script>'
-              if re.search(r'</body\s*>', html, re.I):
-                  html = re.sub(r'</body\s*>', script + '</body>', html, count=1, flags=re.I)
-              else:
-                  html += script
+          html = re.sub(
+              r'<script src="admob\.js"></script>',
+              '',
+              html,
+              flags=re.I
+          )
+
+          script = '<script src="admob.js"></script>'
+
+          if re.search(r'</body\s*>', html, re.I):
+              html = re.sub(
+                  r'</body\s*>',
+                  script + '\n</body>',
+                  html,
+                  count=1,
+                  flags=re.I
+              )
+          else:
+              html += script
 
           p.write_text(html, encoding="utf-8")
           PY
@@ -118,16 +230,23 @@ jobs:
                   android:name="com.google.android.gms.ads.APPLICATION_ID"
                   android:value="@string/admob_app_id" />
           '''
-              content = re.sub(r'</application>', meta + '\n</application>', content, count=1)
+              content = re.sub(
+                  r'</application>',
+                  meta + '\n</application>',
+                  content,
+                  count=1
+              )
 
           manifest.write_text(content)
 
           values = Path("android/app/src/main/res/values")
           values.mkdir(parents=True, exist_ok=True)
+
           strings = values / "strings.xml"
 
           if strings.exists():
               content = strings.read_text()
+
               if 'name="admob_app_id"' not in content:
                   content = content.replace(
                       '</resources>',
@@ -154,5 +273,6 @@ jobs:
         with:
           name: Ultra-Racing-India-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
           
           
