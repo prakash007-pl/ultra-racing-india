@@ -34,12 +34,113 @@ jobs:
 
       - name: Prepare app
         run: |
-          mkdir www
+          mkdir -p www
           cp Ultra_Racing_India_Phase3.html www/index.html
+
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --save-exact @capacitor-community/admob@7
+          npm install --save-dev esbuild
+
+          cat > admob-entry.js <<'EOF'
+          import { Capacitor } from '@capacitor/core';
+          import {
+            AdMob,
+            AdmobConsentStatus,
+            BannerAdSize,
+            BannerAdPosition
+          } from '@capacitor-community/admob';
+
+          async function startAdMob() {
+            if (Capacitor.getPlatform() === 'web') return;
+
+            try {
+              await AdMob.initialize();
+
+              let consent = await AdMob.requestConsentInfo();
+
+              if (
+                consent.isConsentFormAvailable &&
+                consent.status === AdmobConsentStatus.REQUIRED
+              ) {
+                consent = await AdMob.showConsentForm();
+              }
+
+              if (!consent.canRequestAds) return;
+
+              await AdMob.showBanner({
+                adId: 'ca-app-pub-3940256099942544/9214589741',
+                adSize: BannerAdSize.BANNER,
+                position: BannerAdPosition.BOTTOM_CENTER,
+                margin: 0
+              });
+
+            } catch (error) {
+              console.error('AdMob error:', error);
+            }
+          }
+
+          window.addEventListener('load', startAdMob);
+          EOF
+
+          npx esbuild admob-entry.js --bundle --platform=browser --format=iife --outfile=www/admob.js
+
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          p = Path("www/index.html")
+          html = p.read_text(encoding="utf-8")
+
+          if 'src="admob.js"' not in html:
+              script = '<script src="admob.js"></script>'
+              if re.search(r'</body\s*>', html, re.I):
+                  html = re.sub(r'</body\s*>', script + '</body>', html, count=1, flags=re.I)
+              else:
+                  html += script
+
+          p.write_text(html, encoding="utf-8")
+          PY
+
           npx cap init "Ultra Racing India" com.ultraracing.india --web-dir www
           npx cap add android
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          if "com.google.android.gms.ads.APPLICATION_ID" not in content:
+              meta = '''
+              <meta-data
+                  android:name="com.google.android.gms.ads.APPLICATION_ID"
+                  android:value="@string/admob_app_id" />
+          '''
+              content = re.sub(r'</application>', meta + '\n</application>', content, count=1)
+
+          manifest.write_text(content)
+
+          values = Path("android/app/src/main/res/values")
+          values.mkdir(parents=True, exist_ok=True)
+          strings = values / "strings.xml"
+
+          if strings.exists():
+              content = strings.read_text()
+              if 'name="admob_app_id"' not in content:
+                  content = content.replace(
+                      '</resources>',
+                      '<string name="admob_app_id">ca-app-pub-2092894294861557~8575528271</string>\n</resources>'
+                  )
+          else:
+              content = '''<resources>
+              <string name="admob_app_id">ca-app-pub-2092894294861557~8575528271</string>
+              </resources>'''
+
+          strings.write_text(content)
+          PY
+
           npx cap sync android
 
       - name: Build APK
@@ -53,4 +154,5 @@ jobs:
         with:
           name: Ultra-Racing-India-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
           
