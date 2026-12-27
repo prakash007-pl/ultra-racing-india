@@ -12,11 +12,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download source
-        run: |
-          curl -fL https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main -o source.zip
-          unzip -q source.zip
-          cp -a ultra-racing-india-main/. .
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -24,7 +21,7 @@ jobs:
           node-version: 22
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -32,137 +29,36 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Prepare app
+      - name: Extract game files
         run: |
-          mkdir -p www
-          cp "Ultra_Racing_India_Updated (1).html" www/index.html
+          ZIP="$(find . -maxdepth 1 -type f -name 'Ultra_Racing_India_All_Files*.zip' | head -n 1)"
+          if [ -z "$ZIP" ]; then
+            echo "AdMob ZIP file not found in repository root"
+            exit 1
+          fi
+          mkdir -p admob_files www
+          unzip -q "$ZIP" -d admob_files
+          cp admob_files/Ultra_Racing_India_Updated.html www/index.html
+          test -f admob_files/android-admob/admob-bridge.js
 
+      - name: Install Capacitor and AdMob
+        run: |
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npm install --save-exact @capacitor-community/admob@7
           npm install --save-dev esbuild
 
+      - name: Bundle AdMob bridge
+        run: |
           cat > admob-entry.js <<'EOF'
-          import { Capacitor } from '@capacitor/core';
-          import {
-            AdMob,
-            BannerAdSize,
-            BannerAdPosition,
-            BannerAdPluginEvents
-          } from '@capacitor-community/admob';
-
-          const BANNER_TEST =
-            'ca-app-pub-3940256099942544/6300978111';
-
-          let debugBox;
-          let initialized = false;
-
-          function debug(message) {
-            console.log('[URI ADMOB]', message);
-
-            if (!debugBox) return;
-
-            const line = document.createElement('div');
-            line.textContent = String(message);
-            line.style.marginTop = '5px';
-            debugBox.appendChild(line);
-          }
-
-          function createDebugBox() {
-            debugBox = document.createElement('div');
-
-            debugBox.style.cssText = `
-              position: fixed;
-              top: 8px;
-              left: 8px;
-              right: 8px;
-              z-index: 2147483647;
-              background: #111;
-              color: #00ff66;
-              border: 2px solid #00ff66;
-              border-radius: 8px;
-              padding: 10px;
-              font-size: 12px;
-              font-family: monospace;
-              max-height: 38vh;
-              overflow-y: auto;
-              pointer-events: none;
-              word-break: break-word;
-            `;
-
-            debugBox.textContent = 'ULTRA RACING - ADMOB DEBUG';
-            document.body.appendChild(debugBox);
-          }
-
-          async function startAdMob() {
-            try {
-              createDebugBox();
-              debug('STARTING ADMOB');
-
-              if (Capacitor.getPlatform() !== 'android') {
-                debug('ERROR: NOT ANDROID');
-                return;
-              }
-
-              debug('ANDROID DETECTED');
-              debug('INITIALIZING ADMOB SDK');
-
-              await AdMob.initialize();
-              initialized = true;
-
-              debug('ADMOB INITIALIZED SUCCESSFULLY');
-
-              await AdMob.addListener(
-                BannerAdPluginEvents.Loaded,
-                () => debug('SUCCESS: BANNER LOADED')
-              );
-
-              await AdMob.addListener(
-                BannerAdPluginEvents.FailedToLoad,
-                error => debug(
-                  'BANNER FAILED: ' + JSON.stringify(error)
-                )
-              );
-
-              await AdMob.addListener(
-                BannerAdPluginEvents.SizeChanged,
-                size => debug(
-                  'BANNER SIZE: ' +
-                  size.width + ' x ' + size.height
-                )
-              );
-
-              debug('REQUESTING GOOGLE TEST BANNER');
-
-              await AdMob.showBanner({
-                adId: BANNER_TEST,
-                adSize: BannerAdSize.ADAPTIVE_BANNER,
-                position: BannerAdPosition.BOTTOM_CENTER,
-                margin: 0,
-                isTesting: true
-              });
-
-              debug('BANNER REQUEST SENT');
-
-              setTimeout(() => {
-                debug('15 SECOND CHECK COMPLETE');
-              }, 15000);
-
-            } catch (error) {
-              debug(
-                'ADMOB ERROR: ' +
-                (error?.message || JSON.stringify(error))
-              );
-            }
-          }
-
-          window.URIAds = {
-            startAdMob,
-            isInitialized: () => initialized
-          };
+          import { initUltraRacingAdMob } from './admob_files/android-admob/admob-bridge.js';
 
           window.addEventListener('load', () => {
-            setTimeout(startAdMob, 2500);
+            setTimeout(() => {
+              initUltraRacingAdMob().catch(error => {
+                console.error('[URI AdMob] Initialization failed:', error);
+              });
+            }, 1000);
           }, { once: true });
           EOF
 
@@ -170,77 +66,35 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
-          import re
-
           p = Path("www/index.html")
           html = p.read_text(encoding="utf-8")
-
-          html = re.sub(
-              r'<script src="admob\.js"></script>',
-              '',
-              html,
-              flags=re.I
-          )
-
-          script = '<script src="admob.js"></script>'
-
-          if re.search(r'</body\s*>', html, re.I):
-              html = re.sub(
-                  r'</body\s*>',
-                  script + '\n</body>',
-                  html,
-                  count=1,
-                  flags=re.I
-              )
-          else:
-              html += script
-
+          if "</body>" not in html:
+              raise SystemExit("HTML body closing tag not found")
+          html = html.replace("</body>", '<script src="admob.js"></script>\n</body>', 1)
           p.write_text(html, encoding="utf-8")
           PY
 
+      - name: Create Capacitor Android project
+        run: |
           npx cap init "Ultra Racing India" com.ultraracing.india --web-dir www
           npx cap add android
 
+      - name: Configure AdMob test App ID
+        run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          content = manifest.read_text()
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
 
-          if "com.google.android.gms.ads.APPLICATION_ID" not in content:
+          if "com.google.android.gms.ads.APPLICATION_ID" not in s:
               meta = '''
-              <meta-data
-                  android:name="com.google.android.gms.ads.APPLICATION_ID"
-                  android:value="@string/admob_app_id" />
+                  <meta-data
+                      android:name="com.google.android.gms.ads.APPLICATION_ID"
+                      android:value="ca-app-pub-3940256099942544~3347511713" />
           '''
-              content = re.sub(
-                  r'</application>',
-                  meta + '\n</application>',
-                  content,
-                  count=1
-              )
-
-          manifest.write_text(content)
-
-          values = Path("android/app/src/main/res/values")
-          values.mkdir(parents=True, exist_ok=True)
-
-          strings = values / "strings.xml"
-
-          if strings.exists():
-              content = strings.read_text()
-              if 'name="admob_app_id"' not in content:
-                  content = content.replace(
-                      '</resources>',
-                      '<string name="admob_app_id">ca-app-pub-2092894294861557~8575528271</string>\n</resources>'
-                  )
-          else:
-              content = '''<resources>
-              <string name="admob_app_id">ca-app-pub-2092894294861557~8575528271</string>
-              </resources>'''
-
-          strings.write_text(content)
+              s = s.replace("</application>", meta + "\n    </application>")
+              p.write_text(s, encoding="utf-8")
           PY
 
           npx cap sync android
