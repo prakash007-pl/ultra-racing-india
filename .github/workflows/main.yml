@@ -12,11 +12,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout main branch
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      - name: Download repository without Git
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p repo
+          curl -L \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_REF_NAME" \
+            -o repo.zip
+          unzip -q repo.zip -d repo
+          ROOT=$(find repo -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          cp -a "$ROOT"/. .
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
