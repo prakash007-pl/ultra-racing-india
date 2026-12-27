@@ -12,10 +12,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Download repository
+        run: |
+          curl -fL https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main -o repo.zip
+          unzip -q repo.zip
+          ROOT="$(unzip -Z1 repo.zip | head -n 1 | cut -d/ -f1)"
+          cp -a "$ROOT/." .
+          rm -rf "$ROOT" repo.zip
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -35,13 +38,28 @@ jobs:
         run: |
           ZIP="$(find . -maxdepth 1 -type f -name 'Ultra_Racing_India_All_Files*.zip' | head -n 1)"
           if [ -z "$ZIP" ]; then
-            echo "AdMob ZIP file not found in repository root"
+            echo "ERROR: Ultra Racing India ZIP not found"
             exit 1
           fi
+
           mkdir -p admob_files www
           unzip -q "$ZIP" -d admob_files
-          cp admob_files/Ultra_Racing_India_Updated.html www/index.html
-          test -f admob_files/android-admob/admob-bridge.js
+
+          HTML="$(find admob_files -type f -name 'Ultra_Racing_India_Updated*.html' | head -n 1)"
+          BRIDGE="$(find admob_files -type f -name 'admob-bridge.js' | head -n 1)"
+
+          if [ -z "$HTML" ]; then
+            echo "ERROR: Game HTML file not found"
+            exit 1
+          fi
+
+          if [ -z "$BRIDGE" ]; then
+            echo "ERROR: admob-bridge.js not found"
+            exit 1
+          fi
+
+          cp "$HTML" www/index.html
+          cp "$BRIDGE" admob-bridge.js
 
       - name: Install Capacitor and AdMob
         run: |
@@ -53,7 +71,7 @@ jobs:
       - name: Bundle AdMob bridge
         run: |
           cat > admob-entry.js <<'EOF'
-          import { initUltraRacingAdMob } from './admob_files/android-admob/admob-bridge.js';
+          import { initUltraRacingAdMob } from './admob-bridge.js';
 
           window.addEventListener('load', () => {
             setTimeout(() => {
@@ -68,11 +86,18 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
+
           p = Path("www/index.html")
           html = p.read_text(encoding="utf-8")
+
           if "</body>" not in html:
-              raise SystemExit("HTML body closing tag not found")
-          html = html.replace("</body>", '<script src="admob.js"></script>\n</body>', 1)
+              raise SystemExit("ERROR: HTML body closing tag not found")
+
+          html = html.replace(
+              "</body>",
+              '<script src="admob.js"></script>\n</body>',
+              1
+          )
           p.write_text(html, encoding="utf-8")
           PY
 
