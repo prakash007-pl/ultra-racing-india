@@ -35,7 +35,7 @@ jobs:
       - name: Prepare app
         run: |
           mkdir -p www
-          cp Ultra_Racing_India_Phase3.html www/index.html
+          cp "Ultra racing India updated (1).html" www/index.html
 
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
