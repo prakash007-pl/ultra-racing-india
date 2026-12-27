@@ -1,4 +1,3 @@
-
 name: Build Ultra Racing India APK
 
 on:
@@ -12,129 +11,114 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
-        run: |
-          curl -fL https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main -o repo.zip
-          unzip -q repo.zip
-          ROOT="$(unzip -Z1 repo.zip | head -n 1 | cut -d/ -f1)"
-          cp -a "$ROOT/." .
-          rm -rf "$ROOT" repo.zip
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Extract game files
+      - name: Find and extract Ultra Racing India ZIP
+        shell: bash
         run: |
-          ZIP="$(find . -maxdepth 1 -type f -name 'Ultra_Racing_India_All_Files*.zip' | head -n 1)"
+          set -euo pipefail
+          ZIP="$(find . -maxdepth 1 -type f -name 'Ultra_Racing_India*.zip' -print -quit)"
           if [ -z "$ZIP" ]; then
-            echo "ERROR: Ultra Racing India ZIP not found"
+            echo "ERROR: Ultra Racing India ZIP not found in repository root."
+            echo "Upload Ultra_Racing_India_Real_AdMob.zip to the top level of the repository."
             exit 1
           fi
-
-          mkdir -p admob_files www
-          unzip -q "$ZIP" -d admob_files
-
-          HTML="$(find admob_files -type f -name 'Ultra_Racing_India_Updated*.html' | head -n 1)"
-          BRIDGE="$(find admob_files -type f -name 'admob-bridge.js' | head -n 1)"
-
+          mkdir -p source
+          unzip -o "$ZIP" -d source
+          HTML="$(find source -maxdepth 2 -type f -name 'Ultra_Racing_India_Updated.html' -print -quit)"
           if [ -z "$HTML" ]; then
-            echo "ERROR: Game HTML file not found"
+            echo "ERROR: Ultra_Racing_India_Updated.html not found inside ZIP."
             exit 1
           fi
-
-          if [ -z "$BRIDGE" ]; then
-            echo "ERROR: admob-bridge.js not found"
-            exit 1
-          fi
-
+          mkdir -p www
           cp "$HTML" www/index.html
-          cp "$BRIDGE" admob-bridge.js
-
-      - name: Install Capacitor and AdMob
-        run: |
-          npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-          npm install --save-exact @capacitor-community/admob@7
-          npm install --save-dev esbuild
-
-      - name: Bundle AdMob bridge
-        run: |
-          cat > admob-entry.js <<'EOF'
-          import { initUltraRacingAdMob } from './admob-bridge.js';
-
-          window.addEventListener('load', () => {
-            setTimeout(() => {
-              initUltraRacingAdMob().catch(error => {
-                console.error('[URI AdMob] Initialization failed:', error);
-              });
-            }, 1000);
-          }, { once: true });
-          EOF
-
-          npx esbuild admob-entry.js --bundle --platform=browser --format=iife --outfile=www/admob.js
-
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("www/index.html")
-          html = p.read_text(encoding="utf-8")
-
-          if "</body>" not in html:
-              raise SystemExit("ERROR: HTML body closing tag not found")
-
-          html = html.replace(
-              "</body>",
-              '<script src="admob.js"></script>\n</body>',
-              1
-          )
-          p.write_text(html, encoding="utf-8")
-          PY
+          test -f source/android-admob/MainActivity.java
+          test -f source/android-admob/AndroidManifest.xml
 
       - name: Create Capacitor Android project
         run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap init "Ultra Racing India" com.ultraracing.india --web-dir www
           npx cap add android
-
-      - name: Configure AdMob test App ID
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text(encoding="utf-8")
-
-          if "com.google.android.gms.ads.APPLICATION_ID" not in s:
-              meta = '''
-                  <meta-data
-                      android:name="com.google.android.gms.ads.APPLICATION_ID"
-                      android:value="ca-app-pub-3940256099942544~3347511713" />
-          '''
-              s = s.replace("</application>", meta + "\n    </application>")
-              p.write_text(s, encoding="utf-8")
-          PY
-
           npx cap sync android
 
-      - name: Build APK
+      - name: Install native AdMob SDK and bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/java/com/ultraracing/india
+          cp source/android-admob/MainActivity.java android/app/src/main/java/com/ultraracing/india/MainActivity.java
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android_ns = '{http://schemas.android.com/apk/res/android}'
+
+          # Required network permissions.
+          for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
+              if not any(node.get(android_ns + 'name') == permission for node in root.findall('uses-permission')):
+                  ET.SubElement(root, 'uses-permission', {android_ns + 'name': permission})
+
+          app = root.find('application')
+          if app is None:
+              raise SystemExit('AndroidManifest.xml has no application element')
+          app_id = 'ca-app-pub-2092894294861557~8575528271'
+          meta = None
+          for node in app.findall('meta-data'):
+              if node.get(android_ns + 'name') == 'com.google.android.gms.ads.APPLICATION_ID':
+                  meta = node
+                  break
+          if meta is None:
+              meta = ET.SubElement(app, 'meta-data')
+          meta.set(android_ns + 'name', 'com.google.android.gms.ads.APPLICATION_ID')
+          meta.set(android_ns + 'value', app_id)
+
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path('android/app/build.gradle')
+          text = gradle.read_text()
+          dep = "implementation 'com.google.android.gms:play-services-ads:23.6.0'"
+          if dep not in text:
+              marker = 'dependencies {'
+              if marker not in text:
+                  raise SystemExit('Could not find dependencies block in android/app/build.gradle')
+              text = text.replace(marker, marker + '\n    ' + dep, 1)
+              gradle.write_text(text)
+          PY
+
+      - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Save APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ultra-Racing-India-APK
+          name: Ultra-Racing-India-AdMob-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          
           
