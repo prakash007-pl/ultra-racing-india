@@ -46,7 +46,6 @@ jobs:
           import { Capacitor } from '@capacitor/core';
           import {
             AdMob,
-            AdmobConsentStatus,
             BannerAdSize,
             BannerAdPosition,
             BannerAdPluginEvents
@@ -55,11 +54,11 @@ jobs:
           const BANNER_TEST =
             'ca-app-pub-3940256099942544/6300978111';
 
-          let initialized = false;
           let debugBox;
+          let initialized = false;
 
           function debug(message) {
-            console.log('[URI DEBUG]', message);
+            console.log('[URI ADMOB]', message);
 
             if (!debugBox) return;
 
@@ -70,8 +69,6 @@ jobs:
           }
 
           function createDebugBox() {
-            if (debugBox) return;
-
             debugBox = document.createElement('div');
 
             debugBox.style.cssText = `
@@ -108,33 +105,12 @@ jobs:
               }
 
               debug('ANDROID DETECTED');
-              debug('REQUESTING CONSENT');
-
-              let consent = await AdMob.requestConsentInfo();
-
-              debug('CONSENT STATUS: ' + consent.status);
-              debug('CAN REQUEST ADS: ' + consent.canRequestAds);
-
-              if (
-                consent.isConsentFormAvailable &&
-                consent.status === AdmobConsentStatus.REQUIRED
-              ) {
-                debug('SHOWING CONSENT FORM');
-                consent = await AdMob.showConsentForm();
-                debug('CONSENT FORM FINISHED');
-              }
-
-              if (!consent.canRequestAds) {
-                debug('STOP: CONSENT DOES NOT ALLOW ADS');
-                return;
-              }
-
-              debug('INITIALIZING ADMOB');
+              debug('INITIALIZING ADMOB SDK');
 
               await AdMob.initialize();
               initialized = true;
 
-              debug('ADMOB INITIALIZED');
+              debug('ADMOB INITIALIZED SUCCESSFULLY');
 
               await AdMob.addListener(
                 BannerAdPluginEvents.Loaded,
@@ -156,7 +132,7 @@ jobs:
                 )
               );
 
-              debug('REQUESTING TEST BANNER');
+              debug('REQUESTING GOOGLE TEST BANNER');
 
               await AdMob.showBanner({
                 adId: BANNER_TEST,
@@ -169,7 +145,7 @@ jobs:
               debug('BANNER REQUEST SENT');
 
               setTimeout(() => {
-                debug('15 SEC CHECK: CHECK BANNER EVENTS ABOVE');
+                debug('15 SECOND CHECK COMPLETE');
               }, 15000);
 
             } catch (error) {
@@ -254,7 +230,6 @@ jobs:
 
           if strings.exists():
               content = strings.read_text()
-
               if 'name="admob_app_id"' not in content:
                   content = content.replace(
                       '</resources>',
