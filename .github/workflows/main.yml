@@ -1,33 +1,51 @@
 
-name: Build Ultra Racing India Sale APK
+name: Build Ultra Racing India APK - Sale Version
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
+  push:
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository without Git checkout
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download Repository
         run: |
           set -e
-          mkdir -p repo
+          curl -L --fail \
+            "https://github.com/${GITHUB_REPOSITORY}/archive/refs/heads/main.zip" \
+            -o source.zip
+          unzip -q source.zip -d source
 
-          curl -fL \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/refs/heads/main" \
-            -o repo.zip
+      - name: Prepare Game Files
+        run: |
+          set -e
+          SRC=$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)
 
-          unzip -q repo.zip -d repo
-          ROOT=$(find repo -mindepth 1 -maxdepth 1 -type d | head -n 1)
-          cp -a "$ROOT"/. .
+          mkdir -p www
+
+          if [ -s "$SRC/www/index.html" ]; then
+            cp "$SRC/www/index.html" www/index.html
+          elif [ -s "$SRC/index.html" ]; then
+            cp "$SRC/index.html" www/index.html
+          else
+            echo "ERROR: index.html not found"
+            find "$SRC" -maxdepth 3 -type f
+            exit 1
+          fi
+
+          if [ -s "$SRC/capacitor.config.json" ]; then
+            cp "$SRC/capacitor.config.json" .
+          else
+            echo "ERROR: capacitor.config.json not found"
+            exit 1
+          fi
+
+          test -s www/index.html
+          echo "Game files prepared successfully"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -43,17 +61,12 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Check game files
+      - name: Install Capacitor
         run: |
-          set -e
-          test -s www/index.html
-          test -s package.json
-          test -s capacitor.config.json
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Create Android project
+      - name: Add Android Platform
         run: |
           npx cap add android
           npx cap sync android
@@ -69,6 +82,4 @@ jobs:
         with:
           name: Ultra-Racing-India-Sale-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          
           
