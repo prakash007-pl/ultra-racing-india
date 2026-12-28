@@ -1,0 +1,44 @@
+name: Inspect Original Ultra Racing India
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect original game ZIP
+        run: |
+          set -e
+          ZIP="Ultra_Racing_India_All_Files_Real_AdMob.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "Original ZIP not found"
+            exit 1
+          fi
+
+          mkdir -p inspection
+          unzip -l "$ZIP" | tee inspection/zip-files.txt
+
+          unzip -q "$ZIP" -d inspection/game
+
+          echo "HTML FILES:"
+          find inspection/game -type f \( -iname "*.html" -o -iname "*.htm" \)
+
+          echo "GAME FILES:"
+          find inspection/game -type f | sort
+
+          echo "ADMOB REFERENCES:"
+          grep -RniE "admob|ca-app-pub|google_mobile_ads" \
+            inspection/game --include="*.html" --include="*.js" \
+            --include="*.json" || true
+
+      - name: Save inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ultra-Racing-India-Inspection
+          path: inspection/
