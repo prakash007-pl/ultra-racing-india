@@ -12,8 +12,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Download repository without Git checkout
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p repo
+
+          curl -fL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/refs/heads/main" \
+            -o repo.zip
+
+          unzip -q repo.zip -d repo
+          ROOT=$(find repo -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          cp -a "$ROOT"/. .
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -29,13 +43,12 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Prepare game files
+      - name: Check game files
         run: |
           set -e
-          mkdir -p www
-          test -s index.html
-          cp index.html www/index.html
           test -s www/index.html
+          test -s package.json
+          test -s capacitor.config.json
 
       - name: Install dependencies
         run: npm install
@@ -57,4 +70,5 @@ jobs:
           name: Ultra-Racing-India-Sale-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
           
