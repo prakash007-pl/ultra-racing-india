@@ -1,0 +1,26 @@
+TITLE
+Ultra Racing India — Editable 3D-Style Mobile Racing Game + Source Code (AdMob-Ready for Buyer's Own Account)
+
+DESCRIPTION
+Acquire Ultra Racing India, an Indian-themed mobile racing game project. The package includes the editable HTML/CSS/JavaScript game source and Capacitor setup files for generating an Android app. The sale build has no seller AdMob account or ad-unit IDs embedded, so the buyer can integrate their own advertising account and monetization setup.
+
+PROJECT HIGHLIGHTS (based on the supplied source)
+- Garage with multiple selectable cars and upgrade/progression systems
+- Multiple India-inspired tracks/environments
+- Racing against AI opponents, lap timing, nitro and drifting mechanics
+- Coin/reward and race-results system
+- Touch controls designed for mobile play
+
+WHAT IS INCLUDED
+- www/index.html (editable game source)
+- package.json and capacitor.config.json
+- Buyer setup and own-AdMob integration guidance
+
+NOT INCLUDED / DISCLOSURES
+- No prebuilt APK was present in the supplied ZIP; buyer can build one from the included source/setup.
+- No AdMob account, app ID, ad-unit IDs, revenue history, user base, store listing, or transfer of seller accounts is included.
+- Buyer is responsible for configuring their own AdMob account and SDK/plugin.
+- Third-party asset/license ownership must be reviewed before promising exclusive transfer.
+
+SALE TERMS TO AGREE IN WRITING
+Specify whether the transfer is exclusive, what IP/source/assets are included, payment milestones, delivery method, support period, and whether the seller may retain any copy. Do not transfer source or signing credentials before cleared payment and a signed agreement.

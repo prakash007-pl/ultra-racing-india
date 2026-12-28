@@ -1,0 +1,27 @@
+ULTRA RACING INDIA — बिक्री पैकेज की जानकारी
+
+इस पैकेज में:
+- www/index.html: गेम का editable HTML/CSS/JavaScript source code
+- package.json: Capacitor dependencies
+- capacitor.config.json: Android app setup configuration
+- README_BUYER_SETUP.txt: APK बनाने और खरीदार का अपना AdMob जोड़ने के निर्देश
+- SALE_LISTING_DRAFT_EN.txt: बिक्री वेबसाइट पर डालने के लिए अंग्रेज़ी विवरण का ड्राफ्ट
+
+AdMob की स्थिति:
+- विक्रेता की पुरानी AdMob App ID और Ad Unit IDs हटाई गई हैं।
+- पुराना AdMob Android bridge और SDK-विशिष्ट फाइलें शामिल नहीं हैं।
+- खरीदार अपने AdMob खाते, App ID, Ad Unit IDs और SDK/plugin से विज्ञापन जोड़ेगा।
+- विज्ञापन हटाने के कारण Race Complete स्क्रीन से Watch Ad बटन हटाया गया है। बाकी रेस रिजल्ट/कॉइन सिस्टम रखा गया है।
+
+सीमाएँ:
+- मूल ZIP में APK फाइल नहीं थी, इसलिए इस पैकेज में तैयार APK नहीं है। APK खरीदार या विक्रेता को Capacitor/Android Studio से build करनी होगी।
+- यह पूर्ण generated Android Studio project नहीं है; Android folder `npx cap add android` से बनेगा।
+- अलग image/audio/model assets फाइलें ZIP में नहीं मिलीं; गेम का मुख्य दृश्य/कोड HTML में है।
+- बिक्री से पहले third-party fonts/libraries/assets के commercial license की जाँच करें।
+
+विक्रेता की जाँच सूची:
+[ ] Android APK build करके वास्तविक फोन पर टेस्ट करें
+[ ] सभी कार, ट्रैक, कंट्रोल, सेव/लोड और रिजल्ट टेस्ट करें
+[ ] अपने स्वामित्व/लाइसेंस वाले assets की पुष्टि करें
+[ ] खरीदार के साथ exclusive/non-exclusive अधिकार लिखित में तय करें
+[ ] पूरा भुगतान clear होने के बाद ही source और ownership transfer करें
