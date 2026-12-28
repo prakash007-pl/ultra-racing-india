@@ -1,5 +1,5 @@
 
-name: Build Ultra Racing India APK - Sale Version
+name: Build Ultra Racing India Sale APK
 
 on:
   workflow_dispatch:
@@ -20,32 +20,45 @@ jobs:
             -o source.zip
           unzip -q source.zip -d source
 
-      - name: Prepare Game Files
+      - name: Prepare All Game Files
         run: |
           set -e
           SRC=$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)
 
           mkdir -p www
 
-          if [ -s "$SRC/www/index.html" ]; then
-            cp "$SRC/www/index.html" www/index.html
-          elif [ -s "$SRC/index.html" ]; then
-            cp "$SRC/index.html" www/index.html
-          else
-            echo "ERROR: index.html not found"
-            find "$SRC" -maxdepth 3 -type f
-            exit 1
+          for item in "$SRC"/* "$SRC"/.[!.]*; do
+            [ -e "$item" ] || continue
+            base=$(basename "$item")
+
+            case "$base" in
+              www|package.json|capacitor.config.json|README*|*.txt)
+                continue
+                ;;
+            esac
+
+            cp -a "$item" www/
+          done
+
+          if [ -d "$SRC/www" ]; then
+            cp -a "$SRC/www/." www/
           fi
 
-          if [ -s "$SRC/capacitor.config.json" ]; then
+          if [ -f "$SRC/capacitor.config.json" ]; then
             cp "$SRC/capacitor.config.json" .
           else
-            echo "ERROR: capacitor.config.json not found"
+            echo "ERROR: Capacitor config missing"
             exit 1
           fi
 
-          test -s www/index.html
-          echo "Game files prepared successfully"
+          if [ ! -s www/index.html ]; then
+            echo "ERROR: Game index.html missing"
+            find www -maxdepth 3 -type f
+            exit 1
+          fi
+
+          echo "All game files:"
+          find www -type f
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
