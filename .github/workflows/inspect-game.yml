@@ -4,31 +4,40 @@ name: Inspect Original Ultra Racing India
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   inspect:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Find Original ZIP
+      - name: Download Latest Main Branch
         run: |
           set -e
-          ZIP="Ultra_Racing_India_All_Files_Real_AdMob.zip"
+          curl -L --fail \
+            "https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main" \
+            -o repository.zip
+          unzip -q repository.zip -d repository
+
+      - name: Extract Original Game ZIP
+        run: |
+          set -e
+          SRC=$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          ZIP="$SRC/Ultra_Racing_India_All_Files_Real_AdMob.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Original ZIP not found"
+            echo "Original ZIP not found"
+            find "$SRC" -maxdepth 2 -type f
             exit 1
           fi
 
-          mkdir -p inspection
-          unzip -l "$ZIP" > inspection/zip-files.txt
+          mkdir -p inspection/game
           unzip -q "$ZIP" -d inspection/game
 
-      - name: Inspect Game Files
+      - name: Inspect Original Game
         run: |
-          find inspection/game -type f \
+          find inspection/game -type f | sort \
             > inspection/all-game-files.txt
 
           find inspection/game -type f \
@@ -42,9 +51,10 @@ jobs:
             --include="*.json" \
             > inspection/admob-references.txt || true
 
-      - name: Upload Inspection Report
+      - name: Upload Report
         uses: actions/upload-artifact@v4
         with:
           name: Ultra-Racing-India-Inspection
           path: inspection/
+          
           
