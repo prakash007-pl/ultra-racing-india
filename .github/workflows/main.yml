@@ -1,5 +1,5 @@
 
-name: Build Ultra Racing India APK
+name: Build Ultra Racing India Sale APK
 
 on:
   workflow_dispatch:
@@ -12,20 +12,8 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository without Git
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -e
-          mkdir -p repo
-          curl -L \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/zipball/$GITHUB_REF_NAME" \
-            -o repo.zip
-          unzip -q repo.zip -d repo
-          ROOT=$(find repo -mindepth 1 -maxdepth 1 -type d | head -n 1)
-          cp -a "$ROOT"/. .
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -41,134 +29,24 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Extract game ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ZIP="$(find . -maxdepth 1 -type f -iname 'Ultra_Racing_India*.zip' -print -quit)"
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: Ultra Racing India ZIP not found in repository root."
-            ls -la
-            exit 1
-          fi
-
-          echo "Using ZIP: $ZIP"
-
-          mkdir -p source www
-          unzip -oq "$ZIP" -d source
-
-          HTML="$(find source -type f -name 'Ultra_Racing_India_Updated.html' -print -quit)"
-          JAVA="$(find source -type f -path '*/android-admob/MainActivity.java' -print -quit)"
-
-          if [ -z "$HTML" ] || [ -z "$JAVA" ]; then
-            echo "ERROR: Required HTML or MainActivity.java missing."
-            find source -type f
-            exit 1
-          fi
-
-          cp "$HTML" www/index.html
-          mkdir -p native
-          cp "$JAVA" native/MainActivity.java
-
-          test -s www/index.html
-
-      - name: Install Capacitor
+      - name: Prepare game files
         run: |
           set -e
-          npm init -y
-          npm install --save-exact @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          mkdir -p www
+          test -s index.html
+          cp index.html www/index.html
+          test -s www/index.html
+
+      - name: Install dependencies
+        run: npm install
 
       - name: Create Android project
         run: |
-          set -e
-          npx cap init "Ultra Racing India" com.ultraracing.india --web-dir www
           npx cap add android
           npx cap sync android
 
-      - name: Configure native AdMob
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p android/app/src/main/java/com/ultraracing/india
-          cp native/MainActivity.java android/app/src/main/java/com/ultraracing/india/MainActivity.java
-
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          tree = ET.parse(manifest)
-          root = tree.getroot()
-
-          android = "{http://schemas.android.com/apk/res/android}"
-
-          for permission in [
-              "android.permission.INTERNET",
-              "android.permission.ACCESS_NETWORK_STATE"
-          ]:
-              found = any(
-                  item.get(android + "name") == permission
-                  for item in root.findall("uses-permission")
-              )
-              if not found:
-                  ET.SubElement(
-                      root,
-                      "uses-permission",
-                      {android + "name": permission}
-                  )
-
-          app = root.find("application")
-          if app is None:
-              raise SystemExit("Application tag not found")
-
-          app_id = "ca-app-pub-2092894294861557~8575528271"
-
-          meta = None
-          for item in app.findall("meta-data"):
-              if item.get(android + "name") == "com.google.android.gms.ads.APPLICATION_ID":
-                  meta = item
-                  break
-
-          if meta is None:
-              meta = ET.SubElement(app, "meta-data")
-
-          meta.set(android + "name", "com.google.android.gms.ads.APPLICATION_ID")
-          meta.set(android + "value", app_id)
-
-          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
-          tree.write(manifest, encoding="utf-8", xml_declaration=True)
-          PY
-
-          python3 - <<'PY'
-          from pathlib import Path
-
-          gradle = Path("android/app/build.gradle")
-          if not gradle.exists():
-              raise SystemExit("app/build.gradle not found")
-
-          content = gradle.read_text()
-
-          dependency = "implementation 'com.google.android.gms:play-services-ads:23.6.0'"
-
-          if dependency not in content:
-              if "dependencies {" not in content:
-                  raise SystemExit("Dependencies block not found in build.gradle")
-
-              content = content.replace(
-                  "dependencies {",
-                  "dependencies {\n    " + dependency,
-                  1
-              )
-
-              gradle.write_text(content)
-          PY
-
       - name: Build APK
         run: |
-          set -e
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
@@ -176,7 +54,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Ultra-Racing-India-AdMob-APK
+          name: Ultra-Racing-India-Sale-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
