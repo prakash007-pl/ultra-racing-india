@@ -1,3 +1,4 @@
+
 name: Build Ultra Racing India Sale APK
 
 on:
@@ -9,7 +10,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Download Original ZIP
         env:
@@ -17,47 +17,30 @@ jobs:
         run: |
           set -e
           mkdir -p source www
-
-          curl -fsSL \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/Ultra_Racing_India_All_Files_Real_AdMob.zip?ref=main" \
-            | jq -r '.content' | tr -d '\n' | base64 -d > original-game.zip
-
+          curl -fsSL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/Ultra_Racing_India_All_Files_Real_AdMob.zip?ref=main" | jq -r '.content' | tr -d '\n' | base64 -d > original-game.zip
           unzip -q original-game.zip -d source
-
           GAME=$(find source -type f -name "Ultra_Racing_India_Updated.html" -print -quit)
           test -n "$GAME"
           cp "$GAME" www/index.html
 
-            - name: Remove Seller AdMob IDs
-         run: |
+      - name: Remove Seller Ads and Reward Button
+        run: |
           python - <<'PY'
           from pathlib import Path
           import re
-
           p = Path("www/index.html")
           s = p.read_text(encoding="utf-8")
-
           pattern = r"const\s+ADMOB_IDS\s*=\s*\{.*?\};"
           replacement = "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};"
           s, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
-
           if count != 1:
               raise SystemExit("AdMob IDs not found")
-
           if 'id="rAd"' not in s or 'class="ad-cta-wrap"' not in s:
-              raise SystemExit("Reward button not found; stopping safely")
-
-          style = """
-          <style id="sale-hide-reward-button">
-          .ad-cta-wrap,.ad-bonus{display:none!important}
-          </style>
-          """
-
+              raise SystemExit("Reward button not found")
+          style = '<style id="sale-hide-reward-button">.ad-cta-wrap,.ad-bonus{display:none!important}</style>'
           s = s.replace("</head>", style + "</head>", 1)
           p.write_text(s, encoding="utf-8")
-          print("Reward ad button and bonus line hidden successfully")
+          print("Reward button hidden")
           PY
 
       - name: Setup Node
@@ -91,3 +74,4 @@ jobs:
           name: Ultra-Racing-India-Sale-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
