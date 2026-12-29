@@ -30,8 +30,8 @@ jobs:
           test -n "$GAME"
           cp "$GAME" www/index.html
 
-      - name: Remove Seller AdMob IDs
-        run: |
+            - name: Remove Seller AdMob IDs
+         run: |
           python - <<'PY'
           from pathlib import Path
           import re
@@ -41,13 +41,23 @@ jobs:
 
           pattern = r"const\s+ADMOB_IDS\s*=\s*\{.*?\};"
           replacement = "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};"
-
           s, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
 
           if count != 1:
               raise SystemExit("AdMob IDs not found")
 
+          if 'id="rAd"' not in s or 'class="ad-cta-wrap"' not in s:
+              raise SystemExit("Reward button not found; stopping safely")
+
+          style = """
+          <style id="sale-hide-reward-button">
+          .ad-cta-wrap,.ad-bonus{display:none!important}
+          </style>
+          """
+
+          s = s.replace("</head>", style + "</head>", 1)
           p.write_text(s, encoding="utf-8")
+          print("Reward ad button and bonus line hidden successfully")
           PY
 
       - name: Setup Node
