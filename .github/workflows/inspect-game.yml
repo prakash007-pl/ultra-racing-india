@@ -1,4 +1,3 @@
-
 name: Inspect Original Ultra Racing India
 
 on:
@@ -12,49 +11,28 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download Latest Main Branch
+      - name: Download Original ZIP
         run: |
           set -e
           curl -L --fail \
-            "https://codeload.github.com/prakash007-pl/ultra-racing-india/zip/refs/heads/main" \
+            "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/refs/heads/main" \
             -o repository.zip
           unzip -q repository.zip -d repository
-
-      - name: Extract Original Game ZIP
-        run: |
-          set -e
           SRC=$(find repository -mindepth 1 -maxdepth 1 -type d | head -n 1)
-          ZIP="$SRC/Ultra_Racing_India_All_Files_Real_AdMob.zip"
+          unzip -q "$SRC/Ultra_Racing_India_All_Files_Real_AdMob.zip" -d inspection
 
-          if [ ! -f "$ZIP" ]; then
-            echo "Original ZIP not found"
-            find "$SRC" -maxdepth 2 -type f
-            exit 1
-          fi
-
-          mkdir -p inspection/game
-          unzip -q "$ZIP" -d inspection/game
-
-      - name: Inspect Original Game
+      - name: Find Reward Ad Button
         run: |
-          find inspection/game -type f | sort \
-            > inspection/all-game-files.txt
-
-          find inspection/game -type f \
-            \( -iname "*.html" -o -iname "*.htm" \) \
-            > inspection/html-files.txt
-
-          grep -RniE "admob|ca-app-pub|google_mobile_ads" \
-            inspection/game \
-            --include="*.html" \
-            --include="*.js" \
-            --include="*.json" \
-            > inspection/admob-references.txt || true
+          mkdir -p report
+          grep -RniE -C 5 'Watch Ad|300 Bonus|REWARDED_AD_BONUS|id=["'\'']rAd|ad-bonus|renderResultsCard' \
+            inspection --include="*.html" --include="*.js" \
+            > report/reward-button.txt || true
+          cat report/reward-button.txt
 
       - name: Upload Report
         uses: actions/upload-artifact@v4
         with:
-          name: Ultra-Racing-India-Inspection
-          path: inspection/
+          name: Reward-Button-Inspection
+          path: report/
           
           
