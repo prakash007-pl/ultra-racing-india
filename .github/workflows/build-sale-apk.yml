@@ -1,0 +1,73 @@
+name: Build Ultra Racing India Sale APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v4
+
+      - name: Extract original game
+        run: |
+          set -e
+          mkdir source
+          unzip -o "Ultra_Racing_India_All_Files_Real_AdMob.zip" -d source
+          GAME=$(find source -type f -name "Ultra_Racing_India_Updated.html" | head -n 1)
+          test -n "$GAME"
+          mkdir -p www
+          cp "$GAME" www/index.html
+
+      - name: Remove seller AdMob IDs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("www/index.html")
+          s = p.read_text(encoding="utf-8")
+
+          s = re.sub(
+              r"const\s+ADMOB_IDS\s*=\s*\{.*?\};",
+              "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};",
+              s,
+              count=1,
+              flags=re.S
+          )
+
+          p.write_text(s, encoding="utf-8")
+          PY
+
+      - name: Build Android APK
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init "Ultra Racing India Sale" com.ultraracing.india.sale --web-dir www
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Sale APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ultra-Racing-India-Sale-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
