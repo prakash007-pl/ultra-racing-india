@@ -11,11 +11,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: refs/heads/main
-          fetch-depth: 1
+      - name: Download Original ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p source www
+
+          curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/Ultra_Racing_India_All_Files_Real_AdMob.zip?ref=main" \
+            | jq -r '.content' | tr -d '\n' | base64 -d > original-game.zip
+
+          unzip -q original-game.zip -d source
+
+          GAME=$(find source -type f -name "Ultra_Racing_India_Updated.html" -print -quit)
+          test -n "$GAME"
+          cp "$GAME" www/index.html
+
+      - name: Remove Seller AdMob IDs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("www/index.html")
+          s = p.read_text(encoding="utf-8")
+
+          pattern = r"const\s+ADMOB_IDS\s*=\s*\{.*?\};"
+          replacement = "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};"
+
+          s, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
+
+          if count != 1:
+              raise SystemExit("AdMob IDs not found")
+
+          p.write_text(s, encoding="utf-8")
+          PY
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -31,60 +64,13 @@ jobs:
       - name: Setup Android
         uses: android-actions/setup-android@v4
 
-      - name: Extract original game
-        shell: bash
+      - name: Build APK
         run: |
-          set -euo pipefail
-
-          ZIP="Ultra_Racing_India_All_Files_Real_AdMob.zip"
-          test -f "$ZIP"
-
-          mkdir -p source www
-          unzip -q "$ZIP" -d source
-
-          GAME="$(find source -type f -name 'Ultra_Racing_India_Updated.html' -print -quit)"
-          if [ -z "$GAME" ]; then
-            echo "Original game HTML not found in ZIP"
-            exit 1
-          fi
-
-          cp "$GAME" www/index.html
-          test -s www/index.html
-
-      - name: Remove seller AdMob IDs
-        shell: bash
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-
-          p = Path("www/index.html")
-          s = p.read_text(encoding="utf-8")
-
-          pattern = r"const\s+ADMOB_IDS\s*=\s*\{.*?\};"
-          replacement = "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};"
-
-          s, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
-
-          if count != 1:
-              raise SystemExit("AdMob ID block not found; stopping safely.")
-
-          p.write_text(s, encoding="utf-8")
-          print("Seller AdMob IDs cleared.")
-          PY
-
-      - name: Build Android APK
-        shell: bash
-        run: |
-          set -euo pipefail
-
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-
           npx cap init "Ultra Racing India Sale" com.ultraracing.india.sale --web-dir www
           npx cap add android
           npx cap sync android
-
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
