@@ -3,6 +3,9 @@ name: Build Ultra Racing India Sale APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,6 +13,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 1
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -26,16 +32,27 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Extract original game
+        shell: bash
         run: |
-          set -e
-          mkdir source
-          unzip -o "Ultra_Racing_India_All_Files_Real_AdMob.zip" -d source
-          GAME=$(find source -type f -name "Ultra_Racing_India_Updated.html" | head -n 1)
-          test -n "$GAME"
-          mkdir -p www
+          set -euo pipefail
+
+          ZIP="Ultra_Racing_India_All_Files_Real_AdMob.zip"
+          test -f "$ZIP"
+
+          mkdir -p source www
+          unzip -q "$ZIP" -d source
+
+          GAME="$(find source -type f -name 'Ultra_Racing_India_Updated.html' -print -quit)"
+          if [ -z "$GAME" ]; then
+            echo "Original game HTML not found in ZIP"
+            exit 1
+          fi
+
           cp "$GAME" www/index.html
+          test -s www/index.html
 
       - name: Remove seller AdMob IDs
+        shell: bash
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -44,24 +61,30 @@ jobs:
           p = Path("www/index.html")
           s = p.read_text(encoding="utf-8")
 
-          s = re.sub(
-              r"const\s+ADMOB_IDS\s*=\s*\{.*?\};",
-              "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};",
-              s,
-              count=1,
-              flags=re.S
-          )
+          pattern = r"const\s+ADMOB_IDS\s*=\s*\{.*?\};"
+          replacement = "const ADMOB_IDS={appId:'',banner:'',interstitial:'',rewarded:''};"
+
+          s, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
+
+          if count != 1:
+              raise SystemExit("AdMob ID block not found; stopping safely.")
 
           p.write_text(s, encoding="utf-8")
+          print("Seller AdMob IDs cleared.")
           PY
 
       - name: Build Android APK
+        shell: bash
         run: |
+          set -euo pipefail
+
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
           npx cap init "Ultra Racing India Sale" com.ultraracing.india.sale --web-dir www
           npx cap add android
           npx cap sync android
+
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -71,3 +94,4 @@ jobs:
         with:
           name: Ultra-Racing-India-Sale-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
