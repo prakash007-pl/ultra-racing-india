@@ -1,5 +1,5 @@
 
-name: Build Ultra Racing India Sale APK
+name: Build Ultra Racing India  APK
 
 on:
   workflow_dispatch:
@@ -61,7 +61,7 @@ jobs:
         run: |
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-          npx cap init "Ultra Racing India Sale" com.ultraracing.india.sale --web-dir www
+          npx cap init "Ultra Racing India" com.ultraracing.india.sale --web-dir www
           npx cap add android
           npx cap sync android
           cd android
